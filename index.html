@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAJGAMES — Play Free HTML5 Games</title>
+  <style>
+    :root {
+      --bg: #08090e;
+      --surface: rgba(255, 255, 255, 0.045);
+      --surface-hover: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.11);
+      --accent: #00e5ff;
+      --accent-2: #8b5cf6;
+      --text: #f3f5fa;
+      --muted: #98a2b3;
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+
+    body {
+      background: radial-gradient(circle at 50% -10%, #171a33 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.5;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(8, 9, 14, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-wrap {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, var(--accent), #c084fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      user-select: none;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      flex: 1;
+      justify-content: flex-end;
+      min-width: 240px;
+    }
+
+    .search-input,
+    .category-select {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.92rem;
+      outline: none;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .search-input {
+      width: 100%;
+      max-width: 260px;
+    }
+
+    .search-input:focus,
+    .category-select:focus {
+      border-color: var(--accent);
+      background: var(--surface-hover);
+    }
+
+    .category-select option {
+      background: #11131e;
+      color: var(--text);
+    }
+
+    /* Main Content */
+    main {
+      max-width: 1180px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 36px 20px 60px;
+      flex: 1;
+    }
+
+    .hero {
+      margin-bottom: 28px;
+    }
+
+    .hero h1 {
+      font-size: clamp(1.6rem, 3vw, 2.2rem);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .hero p {
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+      gap: 20px;
+    }
+
+    .game-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+    }
+
+    .game-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(0, 229, 255, 0.45);
+      background: var(--surface-hover);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .game-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.16), rgba(139, 92, 246, 0.2));
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 1.5rem;
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 5px 10px;
+      border-radius: 999px;
+      color: #d8b4fe;
+      background: rgba(139, 92, 246, 0.2);
+      border: 1px solid rgba(139, 92, 246, 0.35);
+    }
+
+    .game-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .game-desc {
+      color: var(--muted);
+      font-size: 0.9rem;
+      flex: 1;
+    }
+
+    .play-btn {
+      width: 100%;
+      padding: 11px 16px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #06080d;
+      background: linear-gradient(90deg, var(--accent), #a78bfa);
+      cursor: pointer;
+      transition: opacity 0.2s ease, transform 0.15s ease;
+    }
+
+    .play-btn:hover {
+      opacity: 0.92;
+    }
+
+    .play-btn:active {
+      transform: scale(0.98);
+    }
+
+    .status-msg {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      text-align: center;
+      padding: 18px 20px;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    /* Player Modal */
+    .player-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.94);
+      display: none;
+      flex-direction: column;
+    }
+
+    .player-modal.open {
+      display: flex;
+    }
+
+    .player-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: #0f111a;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .player-title {
+      font-size: 1rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .player-actions {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .icon-btn.exit {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .game-frame {
+      flex: 1;
+      width: 100%;
+      border: none;
+      background: #000;
+    }
+
+    @media (max-width: 600px) {
+      .nav-wrap {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .controls {
+        justify-content: stretch;
+      }
+      .search-input,
+      .category-select {
+        max-width: none;
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-wrap">
+      <div class="brand">RAJGAMES</div>
+      <div class="controls">
+        <input
+          id="searchInput"
+          class="search-input"
+          type="search"
+          placeholder="Search games..."
+          aria-label="Search games"
+        />
+        <select id="categorySelect" class="category-select" aria-label="Filter by category">
+          <option value="ALL">All Categories</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Instant Browser Games</h1>
+      <p>Play lightweight, fast-loading HTML5 games directly in your browser. No downloads required.</p>
+    </section>
+
+    <section id="gamesGrid" class="games-grid" aria-live="polite">
+      <div class="status-msg">Loading games...</div>
+    </section>
+  </main>
+
+  <footer>
+    &copy; <span id="year"></span> RAJGAMES. All rights reserved.
+  </footer>
+
+  <!-- Fullscreen Game Player -->
+  <div id="playerModal" class="player-modal" role="dialog" aria-modal="true" aria-labelledby="playerTitle">
+    <div class="player-bar">
+      <span id="playerTitle" class="player-title">Game</span>
+      <div class="player-actions">
+        <button id="reloadBtn" class="icon-btn" type="button">Reload</button>
+        <button id="fullscreenBtn" class="icon-btn" type="button">Fullscreen</button>
+        <button id="closeBtn" class="icon-btn exit" type="button">Exit</button>
+      </div>
+    </div>
+    <iframe
+      id="gameFrame"
+      class="game-frame"
+      allow="camera; microphone; fullscreen; gyroscope; accelerometer; autoplay"
+      title="Game Player"
+    ></iframe>
+  </div>
+
+  <script>
+    const gamesGrid = document.getElementById('gamesGrid');
+    const searchInput = document.getElementById('searchInput');
+    const categorySelect = document.getElementById('categorySelect');
+    const playerModal = document.getElementById('playerModal');
+    const playerTitle = document.getElementById('playerTitle');
+    const gameFrame = document.getElementById('gameFrame');
+    const reloadBtn = document.getElementById('reloadBtn');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const closeBtn = document.getElementById('closeBtn');
+
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    let allGames = [];
+    let currentGameFile = '';
+
+    async function loadGames() {
+      try {
+        const response = await fetch(`games.json?v=${Date.now()}`);
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        if (!Array.isArray(data)) {
+          throw new Error('games.json must contain a JSON array.');
+        }
+        allGames = data;
+        populateCategories(allGames);
+        renderGames();
+      } catch (error) {
+        gamesGrid.innerHTML =
+          '<div class="status-msg">Could not load games. Please make sure <strong>games.json</strong> is uploaded in the same folder as <strong>index.html</strong>.</div>';
+        console.error('Failed to load games.json:', error);
+      }
+    }
+
+    function populateCategories(games) {
+      const categories = [...new Set(games.map(g => (g.category || '').trim()).filter(Boolean))];
+      categories.sort();
+      categories.forEach(category => {
+        const option = document.createElement('option');
+        option.value = category;
+        option.textContent = category;
+        categorySelect.appendChild(option);
+      });
+    }
+
+    function renderGames() {
+      const query = searchInput.value.trim().toLowerCase();
+      const selectedCategory = categorySelect.value;
+
+      const filtered = allGames.filter(game => {
+        const matchesCategory = selectedCategory === 'ALL' || game.category === selectedCategory;
+        const searchable = `${game.title || ''} ${game.category || ''} ${game.description || ''}`.toLowerCase();
+        const matchesQuery = !query || searchable.includes(query);
+        return matchesCategory && matchesQuery;
+      });
+
+      gamesGrid.innerHTML = '';
+
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'status-msg';
+        empty.textContent = 'No games found matching your filter.';
+        gamesGrid.appendChild(empty);
+        return;
+      }
+
+      filtered.forEach(game => {
+        const card = document.createElement('article');
+        card.className = 'game-card';
+
+        const top = document.createElement('div');
+        top.className = 'card-top';
+
+        const icon = document.createElement('div');
+        icon.className = 'game-icon';
+        icon.textContent = game.icon || '🎮';
+
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = game.category || 'Arcade';
+
+        top.appendChild(icon);
+        top.appendChild(badge);
+
+        const title = document.createElement('h2');
+        title.className = 'game-title';
+        title.textContent = game.title || 'Untitled Game';
+
+        const desc = document.createElement('p');
+        desc.className = 'game-desc';
+        desc.textContent = game.description || 'Click Play Now to launch this game.';
+
+        const playBtn = document.createElement('button');
+        playBtn.className = 'play-btn';
+        playBtn.type = 'button';
+        playBtn.textContent = 'PLAY NOW';
+        playBtn.addEventListener('click', () => openGame(game.file, game.title || 'Game'));
+
+        card.appendChild(top);
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(playBtn);
+
+        gamesGrid.appendChild(card);
+      });
+    }
+
+    function openGame(filePath, title) {
+      if (!filePath) return;
+      currentGameFile = filePath;
+      playerTitle.textContent = title;
+      gameFrame.src = filePath;
+      playerModal.classList.add('open');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeGame() {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+      gameFrame.src = 'about:blank';
+      currentGameFile = '';
+      playerModal.classList.remove('open');
+      document.body.style.overflow = '';
+    }
+
+    reloadBtn.addEventListener('click', () => {
+      if (currentGameFile) {
+        gameFrame.src = currentGameFile;
+      }
+    });
+
+    fullscreenBtn.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        playerModal.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    closeBtn.addEventListener('click', closeGame);
+
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && playerModal.classList.contains('open')) {
+        closeGame();
+      }
+    });
+
+    searchInput.addEventListener('input', renderGames);
+    categorySelect.addEventListener('change', renderGames);
+
+    loadGames();
+  </script>
+</body>
+</html>
