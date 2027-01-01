@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Royal Ludo</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;background:radial-gradient(circle at 50% 30%,#3a1c6e,#120826 60%,#05020d) fixed;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:10px}
+#turn{font-weight:900;font-size:20px;min-height:26px;text-align:center}
+#board{width:min(96vw,66vh,560px);aspect-ratio:1;border-radius:16px;box-shadow:0 0 0 7px #e9b949,0 0 0 11px #7a5310,0 18px 50px #000;touch-action:manipulation}
+button{border:0;border-radius:30px;padding:14px 28px;font:900 18px system-ui;color:#2b1600;cursor:pointer;background:linear-gradient(#ffe89a,#f0a818);box-shadow:0 5px 0 #8a5a00}
+#dice{width:96px;height:96px;padding:0;background:none;box-shadow:none;perspective:420px}
+#dice:disabled{opacity:.65}
+#cube{position:relative;display:block;width:64px;height:64px;margin:16px;transform-style:preserve-3d;transition:transform .65s cubic-bezier(.2,.8,.3,1.2)}
+#cube i{position:absolute;inset:0;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:7px;border-radius:12px;background:linear-gradient(135deg,#fff,#d9cdf0);border:3px solid var(--c,#e9b949)}
+#cube b{width:11px;height:11px;border-radius:50%;place-self:center;background:radial-gradient(circle at 35% 30%,#7a5ca8,#14082b)}
+#dice:not(:disabled) #cube{filter:drop-shadow(0 0 12px #ffd76a)}
+.ov{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:18px;background:#0b0418f0;z-index:2}
+.ov.on{display:flex}
+h1{font-size:40px;color:#ffd76a;text-shadow:0 0 24px #ff9d00}
+#adBox{width:300px;height:250px;background:#111;display:flex;align-items:center;justify-content:center;color:#999}
+#adBox iframe{border:0;width:300px;height:250px}
+</style>
+</head>
+<body>
+<div id="turn"></div>
+<canvas id="board" width="600" height="600"></canvas>
+<button id="dice"><span id="cube"></span></button>
+<div style="display:flex;gap:10px"><button id="home">Menu</button><button id="snd">🔊</button></div>
+<div class="ov on" id="menu"></div>
+<div class="ov" id="ad"><small>Sponsored</small><div id="adBox"></div><button id="adBtn" disabled></button></div>
+<script>
+// ===== ADSTERRA: add your 300x250 banner details here =====
+const AD_KEY = 'MEE_KEY_IKKADA';
+const AD_SRC = 'MEE_INVOKE_JS_URL_IKKADA'; // https://.../invoke.js
+
+const $ = id => document.getElementById(id), x = $('board').getContext('2d');
+const U = 40;
+const NAMES = ['Ruby', 'Emerald', 'Gold', 'Sapphire'], COL = ['#e5233d', '#0fa958', '#f5b301', '#1976e8'];
+const PATH = '1,6 2,6 3,6 4,6 5,6 6,5 6,4 6,3 6,2 6,1 6,0 7,0 8,0 8,1 8,2 8,3 8,4 8,5 9,6 10,6 11,6 12,6 13,6 14,6 14,7 14,8 13,8 12,8 11,8 10,8 9,8 8,9 8,10 8,11 8,12 8,13 8,14 7,14 6,14 6,13 6,12 6,11 6,10 6,9 5,8 4,8 3,8 2,8 1,8 0,8 0,7 0,6'.split(' ').map(s => s.split(',').map(Number));
+const LANE = [i => [1 + i, 7], i => [7, 1 + i], i => [13 - i, 7], i => [7, 13 - i]];
+const BASE = [[0, 0], [9, 0], [9, 9], [0, 9]];
+const SAFE = [0, 8, 13, 21, 26, 34, 39, 47];
+// progress: -1 base, 0-50 track, 51-55 home lane, 56 finished
+let players = [], bots = [], tok, turn, value = 0, sixes = 0, waiting = [], gen = 0, over = true, ac, last = [0, 2];
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const square = (p, s) => (p * 13 + s) % 52;
+
+let muted = false, tune = 0, step = 0;
+function beep(f, d = .1, type = 'triangle', vol = .1, delay = 0) {
+  if (muted) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume();
+    const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime + delay;
+    o.type = type; o.frequency.value = f;
+    v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.001, t + d);
+    o.connect(v); v.connect(ac.destination); o.start(t); o.stop(t + d);
+  } catch(e) {}
+}
+const chord = (notes, gap, type) => notes.forEach((f, i) => beep(f, .35, type, .1, i * gap));
+const rattle = () => { for (let i = 0; i < 9; i++) beep(140 + Math.random() * 500, .04, 'square', .06, i * .065); };
+// soft background music
+function music() {
+  if (tune) return;
+  const N = [262, 330, 392, 523, 220, 262, 330, 440, 175, 220, 262, 349, 196, 247, 294, 392];
+  tune = setInterval(() => { if (!over) beep(N[step++ % 16], .5, 'sine', .035); }, 320);
+}
+
+function spot(p, i) {
+  const s = tok[p][i];
+  if (s < 0) return [(BASE[p][0] + 2 + i % 2 * 2) * U, (BASE[p][1] + 2 + (i >> 1) * 2) * U];
+  if (s === 56) return [(7.5 + [-.9, 0, .9, 0][p]) * U + (i - 1.5) * 6, (7.5 + [0, -.9, 0, .9][p]) * U + (i - 1.5) * 6];
+  const [a, b] = s > 50 ? LANE[p](s - 51) : PATH[square(p, s)];
+  return [(a + .5) * U, (b + .5) * U];
+}
+
+const legal = (p, i, v) => { const s = tok[p][i]; return s < 0 ? v === 6 : s + v <= 56; };
+const victims = (p, s) => {
+  if (s < 0 || s > 50 || SAFE.includes(square(p, s))) return [];
+  const out = [];
+  players.forEach(q => q !== p && tok[q].forEach((t, j) => t >= 0 && t <= 50 && square(q, t) === square(p, s) && out.push([q, j])));
+  return out;
+};
+const danger = (p, s) => s >= 0 && s <= 50 && !SAFE.includes(square(p, s)) &&
+  players.some(q => q !== p && tok[q].some(t => {
+    if (t < 0 || t > 50) return false;
+    const gap = (square(p, s) - square(q, t) + 52) % 52;
+    return gap > 0 && gap <= 6 && t + gap <= 50;
+  }));
+
+function think(list) {
+  const p = turn;
+  const rate = i => {
+    const s = tok[p][i], n = s < 0 ? 0 : s + value;
+    return (n === 56 ? 100 : 0) + victims(p, n).length * 80 + (s < 0 ? 60 : 0) + (n > 50 && s <= 50 ? 40 : 0)
+      + (SAFE.includes(square(p, n)) ? 15 : 0) + (danger(p, s) ? 30 : 0) - (danger(p, n) ? 35 : 0) + n / 5;
+  };
+  return list.reduce((a, b) => rate(b) > rate(a) ? b : a);
+}
+
+const PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+// face order: front, top, right, left, bottom, back
+const SIDES = ['', 'rotateX(90deg)', 'rotateY(90deg)', 'rotateY(-90deg)', 'rotateX(-90deg)', 'rotateY(180deg)'];
+const SHOW = [[0, 0], [-90, 0], [0, -90], [0, 90], [90, 0], [0, 180]];
+let spins = 0;
+// fair dice: prathi number ki okate chance
+function rollDie() {
+  const a = new Uint8Array(1);
+  do crypto.getRandomValues(a); while (a[0] >= 252);
+  return a[0] % 6 + 1;
+}
+$('cube').innerHTML = SIDES.map((r, n) => `<i style="transform:${r} translateZ(32px)">${[0,1,2,3,4,5,6,7,8].map(k => PIPS[n].includes(k) ? '<b></b>' : '<span></span>').join('')}</i>`).join('');
+function face(n) {
+  const [a, b] = SHOW[n - 1];
+  $('cube').style.transform = `translateZ(-32px) rotateX(${a + spins * 360}deg) rotateY(${b + spins * 360}deg)`;
+}
+
+function label(text) {
+  $('turn').textContent = text; $('turn').style.color = COL[turn];
+}
+
+function begin() {
+  waiting = []; value = 0;
+  label(`${NAMES[turn]}${bots[turn] ? ' (Computer)' : ''}: roll the dice`);
+  $('dice').disabled = bots[turn];
+  $('cube').style.setProperty('--c', COL[turn]);
+  $('board').style.boxShadow = `0 0 0 7px ${COL[turn]}, 0 0 34px 14px ${COL[turn]}`;
+  if (bots[turn]) { const my = gen; wait(600).then(() => my === gen && roll()); }
+}
+function next(again) {
+  if (!again) { sixes = 0; turn = players[(players.indexOf(turn) + 1) % players.length]; }
+  begin();
+}
+
+async function roll() {
+  const my = gen;
+  if (over || value) return;
+  value = rollDie();
+  $('dice').disabled = true;
+  spins += 2; face(value); rattle();
+  await wait(700);
+  if (my !== gen) return;
+  sixes = value === 6 ? sixes + 1 : 0;
+  const list = [0, 1, 2, 3].filter(i => legal(turn, i, value));
+  if (sixes === 3 || !list.length) {
+    label(sixes === 3 ? 'Three sixes! Turn lost' : `${NAMES[turn]} rolled ${value}: no move`);
+    await wait(900);
+    if (my === gen) next(false);
+    return;
+  }
+  const same = list.every(i => tok[turn][i] === tok[turn][list[0]]);
+  if (same) move(list[0]);
+  else if (bots[turn]) { await wait(450); if (my === gen) move(think(list)); }
+  else { waiting = list; label(`You rolled ${value}: tap a glowing token`); }
+}
+
+async function move(i) {
+  const my = gen, p = turn;
+  waiting = [];
+  if (tok[p][i] < 0) { tok[p][i] = 0; beep(700, .2); await wait(250); }
+  else for (let k = 0; k < value; k++) { tok[p][i]++; beep(420 + k * 70, .12, 'sine', .14); await wait(180); if (my !== gen) return; burst(...spot(p, i), COL[p], 5, 2); }
+  if (my !== gen) return;
+  const hit = victims(p, tok[p][i]);
+  if (hit.length) { burst(...spot(p, i), '#fff', 40, 6); hit.forEach(([q, j]) => { burst(...spot(q, j), COL[q], 30); tok[q][j] = -1; }); quake = 18; beep(70, .6, 'sawtooth', .18); chord([400, 300, 200], .08, 'square'); label('Captured! Roll again'); await wait(700); }
+  const home = tok[p][i] === 56;
+  if (home) { burst(300, 300, COL[p], 70, 6); chord([523, 659, 784, 1047], .12, 'triangle'); }
+  if (my !== gen) return;
+  if (tok[p].every(s => s === 56)) {
+    over = true;
+    fireworks(); chord([523, 523, 523, 659, 784, 659, 784, 1047], .17, 'triangle');
+    await wait(2800);
+    if (my !== gen) return;
+    menu(`<h1>🏆 ${NAMES[p]} Wins!</h1><button id="again">Play Again</button>`);
+    $('again').onclick = () => { $('menu').classList.remove('on'); showAd(() => start(...last)); };
+    return;
+  }
+  next(value === 6 || hit.length > 0 || home);
+}
+
+// count = players, humans = real people
+function start(humans, count) {
+  last = [humans, count];
+  gen++; over = false; sparks = []; for (const k in hops) delete hops[k];
+  players = count === 2 ? [0, 2] : count === 3 ? [0, 1, 2] : [0, 1, 2, 3];
+  bots = [0, 1, 2, 3].map(p => players.indexOf(p) >= humans);
+  tok = [0, 1, 2, 3].map(() => [-1, -1, -1, -1]);
+  turn = 0; sixes = 0;
+  $('menu').classList.remove('on'); begin(); music();
+}
+function menu(html) { $('menu').innerHTML = html; $('menu').classList.add('on'); }
+function mainMenu() {
+  gen++; over = true;
+  menu('<h1>♛ ROYAL LUDO<br><small style="font-size:18px">KINGDOM EDITION</small></h1><button data-g="1,2">1 Player vs Computer</button><button data-g="1,4">1 Player vs 3 Computers</button><button data-g="2,2">2 Players</button><button data-g="3,3">3 Players</button><button data-g="4,4">4 Players</button><small>Roll 6 to start. 6, capture or home = roll again.<br>★ squares are safe. Exact number needed to finish.</small>');
+  document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => start(...b.dataset.g.split(',').map(Number)));
+}
+
+// Board okkasari matrame geestham
+const art = document.createElement('canvas'); art.width = art.height = 600;
+(g => {
+  const lin = (a, b, c, d, c1, c2) => { const n = g.createLinearGradient(a, b, c, d); n.addColorStop(0, c1); n.addColorStop(1, c2); return n; };
+  const cell = (a, b, col) => {
+    const X = a * U, Y = b * U;
+    g.fillStyle = col ? lin(X, Y, X + U, Y + U, col, '#1a0830') : lin(X, Y, X + U, Y + U, '#fffdf5', '#d8cbee');
+    g.fillRect(X, Y, U, U);
+    g.fillStyle = '#ffffff45'; g.fillRect(X + 4, Y + 4, U - 8, 7);
+    g.strokeStyle = '#b8862b'; g.lineWidth = 1.5; g.strokeRect(X + 1, Y + 1, U - 2, U - 2);
+  };
+  const star = (a, b, r, col) => {
+    g.fillStyle = col; g.beginPath();
+    for (let i = 0; i < 10; i++) { const q = i * Math.PI / 5 - Math.PI / 2, d = i % 2 ? r * .45 : r; g.lineTo(a + Math.cos(q) * d, b + Math.sin(q) * d); }
+    g.fill();
+  };
+  g.fillStyle = lin(0, 0, 600, 600, '#2b1255', '#0d0420'); g.fillRect(0, 0, 600, 600);
+  PATH.forEach(([a, b], k) => {
+    cell(a, b, k % 13 === 0 && COL[k / 13]);
+    if (SAFE.includes(k)) star((a + .5) * U, (b + .5) * U, 14, k % 13 ? '#d79a16' : '#fff');
+  });
+  for (let p = 0; p < 4; p++) {
+    for (let i = 0; i < 5; i++) cell(...LANE[p](i), COL[p]);
+    const [a, b] = BASE[p], X = a * U, Y = b * U;
+    g.fillStyle = lin(X, Y, X + 240, Y + 240, COL[p], '#150525'); g.fillRect(X, Y, 240, 240);
+    g.strokeStyle = lin(X, Y, X + 240, Y + 240, '#fff1b0', '#a8700f'); g.lineWidth = 8; g.strokeRect(X + 6, Y + 6, 228, 228);
+    g.fillStyle = '#12052699'; g.beginPath(); g.arc(X + 120, Y + 120, 92, 0, 7); g.fill(); g.lineWidth = 4; g.stroke();
+    g.fillStyle = '#ffd76a'; g.font = '34px system-ui'; g.textAlign = 'center'; g.fillText('♛', X + 120, Y + 133);
+    for (let i = 0; i < 4; i++) {
+      const u = X + (2 + i % 2 * 2) * U, v = Y + (2 + (i >> 1) * 2) * U;
+      g.fillStyle = COL[p] + '66'; g.beginPath(); g.arc(u, v, 25, 0, 7); g.fill(); g.lineWidth = 3; g.stroke();
+    }
+    const c = [[6, 6], [9, 6], [9, 9], [6, 9]], from = c[(p + 3) % 4], to = c[p];
+    g.fillStyle = lin(from[0] * U, from[1] * U, 300, 300, COL[p], '#1a0830');
+    g.beginPath(); g.moveTo(300, 300); g.lineTo(from[0] * U, from[1] * U); g.lineTo(to[0] * U, to[1] * U); g.fill();
+  }
+  g.strokeStyle = '#ffd76a'; g.lineWidth = 4; g.strokeRect(240, 240, 120, 120);
+  star(300, 300, 30, '#ffd76a'); star(300, 300, 14, '#fff');
+})(art.getContext('2d'));
+
+// effects
+let sparks = [], quake = 0;
+const hops = {};
+function burst(a, b, col, n, power = 4) {
+  for (let i = 0; i < n; i++) {
+    const q = Math.random() * 7, v = Math.random() * power;
+    sparks.push({x: a, y: b, vx: Math.cos(q) * v, vy: Math.sin(q) * v - 1, life: 1, col});
+  }
+}
+function fireworks() {
+  for (let i = 0; i < 9; i++) wait(i * 260).then(() => {
+    burst(80 + Math.random() * 440, 80 + Math.random() * 300, COL[i % 4], 60, 6); quake = 5; beep(90 + i * 30, .3, 'square', .07);
+  });
+}
+
+function pawn(a, b, col, glow, t) {
+  x.fillStyle = '#0007'; x.beginPath(); x.ellipse(a + 2, b + 13, 15, 6, 0, 0, 7); x.fill();
+  if (glow) {
+    x.strokeStyle = '#ffd76a'; x.lineWidth = 4; x.setLineDash([9, 6]); x.lineDashOffset = -t / 25;
+    x.beginPath(); x.ellipse(a, b + 10, 23, 12, 0, 0, 7); x.stroke(); x.setLineDash([]);
+    b -= Math.abs(Math.sin(t / 200)) * 8;
+  }
+  const n = x.createLinearGradient(a - 16, b - 20, a + 16, b + 14);
+  n.addColorStop(0, '#fff'); n.addColorStop(.35, col); n.addColorStop(1, '#16061f');
+  x.fillStyle = n; x.strokeStyle = '#ffe9a6'; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(a - 15, b + 11); x.lineTo(a - 6, b - 6); x.lineTo(a + 6, b - 6); x.lineTo(a + 15, b + 11); x.quadraticCurveTo(a, b + 20, a - 15, b + 11); x.fill(); x.stroke();
+  x.beginPath(); [[0, -26], [10, -17], [7, -6], [-7, -6], [-10, -17]].forEach(([u, v]) => x.lineTo(a + u, b + v)); x.closePath(); x.fill(); x.stroke();
+  x.fillStyle = '#ffffffaa'; x.beginPath(); x.moveTo(a, b - 24); x.lineTo(a - 7, b - 17); x.lineTo(a - 2, b - 12); x.fill();
+}
+function draw(t) {
+  x.save();
+  quake *= .88; x.translate((Math.random() - .5) * quake, (Math.random() - .5) * quake);
+  x.drawImage(art, 0, 0);
+  if (tok) {
+    if (!over) {
+      const [a, b] = BASE[turn], X = a * U, Y = b * U, pulse = .5 + .5 * Math.sin(t / 220);
+      x.save();
+      x.shadowColor = COL[turn]; x.shadowBlur = 25 + pulse * 25;
+      x.globalAlpha = .12 + pulse * .2; x.fillStyle = '#fff'; x.fillRect(X, Y, 240, 240);
+      x.globalAlpha = 1; x.strokeStyle = COL[turn]; x.lineWidth = 12; x.strokeRect(X + 7, Y + 7, 226, 226);
+      x.strokeStyle = '#fff'; x.lineWidth = 5; x.setLineDash([60, 40]); x.lineDashOffset = -t / 6; x.strokeRect(X + 7, Y + 7, 226, 226);
+      x.setLineDash([]); x.lineWidth = 3;
+      for (let i = 0; i < 5; i++) { const [u, v] = LANE[turn](i); x.globalAlpha = .4 + pulse * .6; x.strokeRect(u * U + 2, v * U + 2, U - 4, U - 4); }
+      x.restore();
+    }
+    const all = [];
+    players.forEach(p => tok[p].forEach((s, i) => {
+      let [a, b] = spot(p, i), jump = 0;
+      const key = p + '-' + i, h = hops[key] || (hops[key] = {a, b, fa: a, fb: b, at: 0});
+      if (h.a !== a || h.b !== b) Object.assign(h, {fa: h.a, fb: h.b, a, b, at: t});
+      const k = Math.min(1, (t - h.at) / 160);
+      jump = Math.sin(k * Math.PI) * 22;
+      all.push({p, i, a: h.fa + (a - h.fa) * k, b: h.fb + (b - h.fb) * k, jump});
+    }));
+    const seen = {};
+    all.sort((m, n) => m.b - n.b).forEach(o => {
+      const key = (o.a | 0) + ',' + (o.b | 0), k = seen[key] = (seen[key] || 0) + 1;
+      pawn(o.a + (k - 1) * 7, o.b - (k - 1) * 5 - o.jump, COL[o.p], o.p === turn && waiting.includes(o.i), t);
+    });
+  }
+  x.globalCompositeOperation = 'lighter';
+  sparks = sparks.filter(q => (q.life -= .018) > 0);
+  for (const q of sparks) { q.x += q.vx; q.y += q.vy; q.vy += .06; x.globalAlpha = q.life; x.fillStyle = q.col; x.beginPath(); x.arc(q.x, q.y, 2 + q.life * 4, 0, 7); x.fill(); }
+  x.restore();
+  requestAnimationFrame(draw);
+}
+
+$('board').onpointerdown = e => {
+  if (!waiting.length) return;
+  const r = $('board').getBoundingClientRect();
+  const a = (e.clientX - r.left) * 600 / r.width, b = (e.clientY - r.top) * 600 / r.height;
+  let pick = -1, near = 45;
+  for (const i of waiting) { const [u, v] = spot(turn, i), d = Math.hypot(a - u, b - v); if (d < near) { near = d; pick = i; } }
+  if (pick >= 0) move(pick);
+};
+$('dice').onclick = () => { if (!bots[turn]) roll(); };
+$('home').onclick = mainMenu;
+$('snd').onclick = () => { muted = !muted; $('snd').textContent = muted ? '🔇' : '🔊'; };
+
+function showAd(done) {
+  const box = $('adBox'), btn = $('adBtn');
+  box.textContent = 'Ad space';
+  if (!AD_KEY.startsWith('MEE_') && AD_SRC.startsWith('https://')) {
+    const f = document.createElement('iframe');
+    f.scrolling = 'no';
+    f.srcdoc = `<body style="margin:0"><script>atOptions={key:'${AD_KEY}',format:'iframe',height:250,width:300,params:{}}<\/script><script src="${AD_SRC}"><\/script></body>`;
+    box.textContent = ''; box.appendChild(f);
+  }
+  $('ad').classList.add('on');
+  let s = 5; btn.disabled = true; btn.textContent = 'Wait 5s';
+  const timer = setInterval(() => {
+    if (--s > 0) btn.textContent = `Wait ${s}s`;
+    else { clearInterval(timer); btn.disabled = false; btn.textContent = 'Continue ▶'; }
+  }, 1000);
+  btn.onclick = () => { $('ad').classList.remove('on'); box.innerHTML = ''; done(); };
+}
+mainMenu(); requestAnimationFrame(draw);
+</script>
+</body>
+</html>
