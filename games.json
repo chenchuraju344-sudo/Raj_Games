@@ -19,5 +19,12 @@
     "category": "action game",
     "file": "games/brick-legends.html",
     "icon": "🧱"
+  },
+  {
+    "title": "royal-ludo",
+    "category": "action game",
+    "description": "Classic Ludo against the computer or with up to 4 players.",
+    "file": "games/royal-ludo.html",
+    "icon": "🧑‍🧑‍🧒‍🧒"
   }
 ]
