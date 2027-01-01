@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sweet Rush CGI</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;font-family:system-ui,sans-serif;color:#fff;background:linear-gradient(160deg,#3a1568,#12072a 60%,#07030f) fixed;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px}
+.bar,#board{width:min(96vw,460px,68vh)}
+.bar{display:flex;gap:8px}
+.bar>*{flex:1;text-align:center;background:#ffffff18;border:1px solid #ffffff30;border-radius:14px;padding:8px 4px;font-weight:800;color:#fff;font-size:14px}
+.bar b{display:block;font-size:20px;color:#ffd43b}
+button{cursor:pointer;font-family:inherit}
+button:disabled{opacity:.45}
+#prog{height:10px;background:#0007;border-radius:9px;overflow:hidden;width:min(96vw,460px,68vh)}
+#fill{height:100%;background:linear-gradient(90deg,#ff4fa3,#ffd43b,#40f99b);transform-origin:left;transform:scaleX(0);transition:transform .3s}
+#board{position:relative;aspect-ratio:1;background:#0006;border-radius:18px;box-shadow:0 0 30px #ff4fa366;touch-action:none;overflow:hidden}
+.t{position:absolute;left:0;top:0;width:12.5%;height:12.5%;padding:1%;transition:transform .25s cubic-bezier(.3,1.35,.6,1)}
+.t i{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font:900 20px system-ui;font-style:normal;background:radial-gradient(circle at 32% 26%,#fff 0 7%,var(--c) 38%,var(--d));border-radius:30%}
+.c0 i{--c:#ff174f;--d:#870022;border-radius:50%}
+.c1 i{--c:#ff7a00;--d:#8c2d00;border-radius:50% 50% 50% 50%/65% 65% 40% 40%}
+.c2 i{--c:#ffca00;--d:#9c6800;clip-path:polygon(50% 0,63% 33%,100% 36%,72% 60%,82% 98%,50% 77%,18% 98%,28% 60%,0 36%,37% 33%)}
+.c3 i{--c:#00c853;--d:#005e24;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
+.c4 i{--c:#0091ff;--d:#003a8f;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.c5 i{--c:#a63bff;--d:#42008a}
+.c-1 i{background:conic-gradient(#ff174f,#ffca00,#00c853,#0091ff,#a63bff,#ff174f);border-radius:50%;animation:spin 1.5s linear infinite}
+.sel i{outline:3px solid #fff;transform:scale(1.15)}
+.pop i{animation:pop .22s forwards}
+@keyframes pop{40%{transform:scale(1.35)}to{transform:scale(0) rotate(90deg);opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ov{position:fixed;inset:0;background:#0d0520f2;display:none;align-items:center;justify-content:center;padding:16px;z-index:5;text-align:center}
+.ov.on{display:flex}
+.box{width:min(360px,100%);display:flex;flex-direction:column;gap:14px;align-items:center}
+.box h1{font-size:34px;color:#ffd43b}
+.big{border:0;border-radius:22px;padding:16px 28px;font-size:20px;font-weight:900;color:#fff;background:linear-gradient(135deg,#ff4fa3,#ff7a1a);box-shadow:0 6px 0 #8c1650}
+.play{font-size:30px;animation:jelly 1.8s infinite}
+@keyframes jelly{80%{transform:scale(1.08,.93)}90%{transform:scale(.95,1.05)}}
+.lv{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:100%}
+.lv button{padding:12px 0;border-radius:12px;border:1px solid #fff4;background:#fff2;color:#fff;font-weight:900}
+#adBox{width:300px;height:250px;background:#0008;display:flex;align-items:center;justify-content:center;color:#bbb}
+#adBox iframe{border:0;width:300px;height:250px}
+.fx{position:fixed;width:9px;height:13px;z-index:9;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="bar"><div>Level<b id="hl">1</b></div><div>Score<b id="hs">0</b></div><div>Goal<b id="hg">0</b></div><div>Moves<b id="hm">0</b></div></div>
+<div id="prog"><div id="fill"></div></div>
+<div id="board"></div>
+<div class="bar"><button id="ham"></button><button id="shf"></button><button id="lvb">Levels</button><button id="snd">🔊</button></div>
+
+<div class="ov on" id="menu"><div class="box"><h1>🍬 Candy Time</h1><button class="big play" id="play">▶ SWEET RUSH CGI</button></div></div>
+<div class="ov" id="ad"><div class="box"><small>Sponsored</small><div id="adBox"></div><button class="big" id="adBtn" disabled></button></div></div>
+
+<script>
+// ===== ADSTERRA SETTINGS: mee 300x250 banner code nundi ee rendu pettandi =====
+const AD_KEY = 'MEE_KEY_IKKADA';
+const AD_SRC = 'MEE_INVOKE_JS_URL_IKKADA'; // example: https://.../invoke.js
+
+const $ = id => document.getElementById(id);
+const L = [[1200,20],[1800,20],[2400,22],[3000,22],[3800,24],[4500,24],[5200,25],[6000,25],[6800,26],[7600,26],[8500,27],[9500,27],[10800,28],[12000,28],[14000,30]];
+let save = {open:1, stars:[]};
+try { save = JSON.parse(localStorage.getItem('sweetRush2')) || save; } catch(e) {}
+let g = [], lvl = save.open - 1, score, moves, hammers, shuffles, busy, hammerOn, sel = null, gen = 0, muted = false, ac;
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const rnd = () => Math.random() * 6 | 0;
+
+function beep(f, d = .12) {
+  if (muted) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    ac.resume();
+    const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
+    o.frequency.value = f;
+    v.gain.setValueAtTime(.08, t);
+    v.gain.exponentialRampToValueAtTime(.001, t + d);
+    o.connect(v); v.connect(ac.destination); o.start(); o.stop(t + d);
+  } catch(e) {}
+}
+
+function make(c, row) {
+  const el = document.createElement('div');
+  el.innerHTML = '<i></i>';
+  const t = {c, s:null, el};
+  look(t);
+  $('board').appendChild(el);
+  return t;
+}
+function look(t) {
+  t.el.className = 't c' + t.c;
+  t.el.firstChild.textContent = t.s === 'h' ? '↔' : t.s === 'v' ? '↕' : '';
+}
+function place(t, i, row = i >> 3) { t.el.style.transform = `translate(${i % 8 * 100}%,${row * 100}%)`; }
+function draw() { g.forEach((t, i) => t && place(t, i)); }
+
+function runs() {
+  const out = [];
+  for (const [step, line] of [[1, 8], [8, 1]])
+    for (let a = 0; a < 8; a++) {
+      let run = [];
+      for (let b = 0; b <= 8; b++) {
+        const i = b < 8 ? a * line + b * step : -1;
+        const c = i < 0 || !g[i] ? -2 : g[i].c;
+        if (run.length && (c < 0 || c !== g[run[0]].c)) { if (run.length > 2) out.push({run, step}); run = []; }
+        if (c >= 0) run.push(i);
+      }
+    }
+  return out;
+}
+
+function hit(set, i) {
+  if (set.has(i) || !g[i]) return;
+  set.add(i);
+  const t = g[i], r = i >> 3, c = i % 8;
+  if (t.s === 'h') for (let k = 0; k < 8; k++) hit(set, r * 8 + k);
+  if (t.s === 'v') for (let k = 0; k < 8; k++) hit(set, k * 8 + c);
+  if (t.s === 'b') { const col = rnd(); g.forEach((x, k) => x && x.c === col && hit(set, k)); }
+}
+
+async function clear(set, combo, keep = new Map()) {
+  const my = gen;
+  score += set.size * 50 * combo;
+  set.forEach(i => keep.has(i) || g[i].el.classList.add('pop'));
+  beep(400 + combo * 90);
+  hud();
+  await wait(220);
+  if (my !== gen) return;
+  set.forEach(i => {
+    if (keep.has(i)) { const s = keep.get(i); g[i].s = s; if (s === 'b') g[i].c = -1; look(g[i]); }
+    else { g[i].el.remove(); g[i] = null; }
+  });
+  for (let c = 0; c < 8; c++) {
+    let w = 7;
+    for (let r = 7; r >= 0; r--) {
+      const t = g[r * 8 + c];
+      if (t) { g[r * 8 + c] = null; g[w-- * 8 + c] = t; }
+    }
+    const gap = w + 1;
+    for (let r = w; r >= 0; r--) { const t = g[r * 8 + c] = make(rnd()); place(t, r * 8 + c, r - gap); }
+  }
+  void $('board').offsetHeight;
+  draw();
+  await wait(280);
+}
+
+async function resolve(pref, combo = 1) {
+  const my = gen;
+  let found;
+  while (my === gen && (found = runs()).length) {
+    const set = new Set(), keep = new Map();
+    for (const {run, step} of found) {
+      run.forEach(i => hit(set, i));
+      if (run.length > 3) keep.set(run.includes(pref) ? pref : run[1], run.length > 4 ? 'b' : step === 1 ? 'v' : 'h');
+    }
+    await clear(set, combo++, keep);
+  }
+}
+
+const flip = (a, b) => { [g[a], g[b]] = [g[b], g[a]]; };
+function hasMove() {
+  for (let i = 0; i < 64; i++) {
+    if (g[i].c < 0) return true;
+    for (const j of [i % 8 < 7 ? i + 1 : -1, i < 56 ? i + 8 : -1]) {
+      if (j < 0) continue;
+      flip(i, j); const ok = runs().length; flip(i, j);
+      if (ok) return true;
+    }
+  }
+  return false;
+}
+function shuffle() {
+  let n = 0;
+  do { for (let i = 63; i > 0; i--) flip(i, Math.random() * (i + 1) | 0); }
+  while ((runs().length || !hasMove()) && ++n < 200);
+  draw(); beep(300, .3);
+}
+
+async function swap(a, b) {
+  const my = gen;
+  busy = true;
+  flip(a, b); draw(); beep(350, .06);
+  await wait(250);
+  if (my !== gen) return;
+  const x = g[a], y = g[b];
+  if (x.c < 0 || y.c < 0) {
+    moves--;
+    const bi = x.c < 0 ? a : b, other = x.c < 0 ? y : x, set = new Set([bi]);
+    g[bi].s = null;
+    g.forEach((t, i) => (t.c === other.c || other.c < 0) && hit(set, i));
+    await clear(set, 2);
+    await resolve(-1, 3);
+  } else if (runs().length) {
+    moves--;
+    await resolve(b);
+  } else {
+    flip(a, b); draw(); beep(150);
+    await wait(250);
+  }
+  if (my === gen) finish();
+}
+
+function finish() {
+  busy = false; hud();
+  const [goal] = L[lvl];
+  if (moves > 0) { if (!hasMove()) shuffle(); return; }
+  busy = true;
+  const won = score >= goal;
+  if (won) {
+    save.stars[lvl] = Math.max(save.stars[lvl] || 0, score >= goal * 2 ? 3 : score >= goal * 1.4 ? 2 : 1);
+    save.open = Math.max(save.open, Math.min(L.length, lvl + 2));
+    try { localStorage.setItem('sweetRush2', JSON.stringify(save)); } catch(e) {}
+    confetti();
+  }
+  const last = lvl === L.length - 1;
+  menu(`<h1>${won ? 'Sweet Victory! ' + '⭐'.repeat(save.stars[lvl]) : 'Out of Moves'}</h1><p>Score ${score}</p><button class="big" id="go">${won && !last ? 'Next Level' : 'Play Again'}</button>`);
+  $('go').onclick = () => {
+    $('menu').classList.remove('on');
+    if (won && !last) showAd(() => start(lvl + 1)); else start(lvl);
+  };
+}
+
+function hud() {
+  const [goal] = L[lvl];
+  $('hl').textContent = lvl + 1; $('hs').textContent = score; $('hg').textContent = goal; $('hm').textContent = moves;
+  $('fill').style.transform = `scaleX(${Math.min(1, score / goal)})`;
+  $('ham').textContent = (hammerOn ? '👉 ' : '') + '🔨 ' + hammers;
+  $('shf').textContent = '🔀 ' + shuffles;
+  $('ham').disabled = !hammers; $('shf').disabled = !shuffles;
+}
+
+function start(n) {
+  gen++; lvl = n; score = 0; moves = L[n][1]; hammers = shuffles = 2; busy = hammerOn = false; sel = null;
+  $('board').innerHTML = ''; g = [];
+  for (let i = 0; i < 64; i++) {
+    let c;
+    do c = rnd();
+    while ((i % 8 > 1 && g[i-1].c === c && g[i-2].c === c) || (i > 15 && g[i-8].c === c && g[i-16].c === c));
+    g[i] = make(c); place(g[i], i, (i >> 3) - 8);
+  }
+  void $('board').offsetHeight;
+  draw();
+  if (!hasMove()) shuffle();
+  hud();
+}
+
+function menu(html) { $('menu').firstElementChild.innerHTML = html; $('menu').classList.add('on'); }
+
+function showAd(done) {
+  const box = $('adBox'), btn = $('adBtn');
+  box.textContent = 'Ad space';
+  if (!AD_KEY.startsWith('MEE_') && AD_SRC.startsWith('https://')) {
+    const f = document.createElement('iframe');
+    f.scrolling = 'no';
+    f.srcdoc = `<body style="margin:0"><script>atOptions={key:'${AD_KEY}',format:'iframe',height:250,width:300,params:{}}<\/script><script src="${AD_SRC}"><\/script></body>`;
+    box.textContent = ''; box.appendChild(f);
+  }
+  $('ad').classList.add('on');
+  let s = 5;
+  btn.disabled = true; btn.textContent = 'Wait 5s';
+  const timer = setInterval(() => {
+    if (--s > 0) btn.textContent = `Wait ${s}s`;
+    else { clearInterval(timer); btn.disabled = false; btn.textContent = 'Continue ▶'; }
+  }, 1000);
+  btn.onclick = () => { $('ad').classList.remove('on'); box.innerHTML = ''; done(); };
+}
+
+function confetti() {
+  for (let i = 0; i < 60; i++) {
+    const d = document.createElement('div');
+    d.className = 'fx';
+    d.style.cssText = `left:${Math.random() * 100}vw;top:-20px;background:hsl(${i * 37},95%,60%)`;
+    document.body.appendChild(d);
+    d.animate([{transform:'none'}, {transform:`translateY(105vh) rotate(${Math.random() * 900}deg)`}], {duration:1200 + Math.random() * 1500}).onfinish = () => d.remove();
+  }
+}
+
+let from = null;
+const cell = e => {
+  const r = $('board').getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / r.width * 8), y = Math.floor((e.clientY - r.top) / r.height * 8);
+  return x >= 0 && x < 8 && y >= 0 && y < 8 ? y * 8 + x : -1;
+};
+function select(i) {
+  if (sel !== null && g[sel]) g[sel].el.classList.remove('sel');
+  sel = i;
+  if (i !== null) g[i].el.classList.add('sel');
+}
+$('board').onpointerdown = async e => {
+  const i = cell(e);
+  if (busy || i < 0) return;
+  if (hammerOn) {
+    const my = gen, set = new Set();
+    busy = true; hammerOn = false; hammers--; select(null);
+    hit(set, i);
+    await clear(set, 1);
+    await resolve();
+    if (my === gen) finish();
+    return;
+  }
+  if (sel !== null && [1, 8].includes(Math.abs(sel - i)) && (Math.abs(sel - i) === 8 || sel >> 3 === i >> 3)) {
+    const a = sel; select(null); swap(a, i);
+  } else { select(i); from = {i, x:e.clientX, y:e.clientY}; }
+};
+$('board').onpointermove = e => {
+  if (!from || busy) return;
+  const dx = e.clientX - from.x, dy = e.clientY - from.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < $('board').clientWidth / 24) return;
+  const i = from.i; from = null;
+  const across = Math.abs(dx) > Math.abs(dy);
+  const j = across ? i + Math.sign(dx) : i + 8 * Math.sign(dy);
+  if (j < 0 || j > 63 || (across && i >> 3 !== j >> 3)) return;
+  select(null); swap(i, j);
+};
+addEventListener('pointerup', () => from = null);
+addEventListener('pointercancel', () => from = null);
+
+$('ham').onclick = () => { if (!busy) { hammerOn = !hammerOn; hud(); } };
+$('shf').onclick = () => { if (!busy && shuffles) { shuffles--; select(null); shuffle(); hud(); } };
+$('snd').onclick = () => { muted = !muted; $('snd').textContent = muted ? '🔇' : '🔊'; };
+$('lvb').onclick = () => {
+  if (busy) return;
+  menu('<h1>Levels</h1><div class="lv">' + L.map((_, i) => `<button data-i="${i}" ${i >= save.open ? 'disabled' : ''}>${i + 1}<br><small>${'★'.repeat(save.stars[i] || 0)}</small></button>`).join('') + '</div><button class="big" id="back">Back</button>');
+  $('back').onclick = () => $('menu').classList.remove('on');
+  document.querySelectorAll('.lv button').forEach(b => b.onclick = () => { $('menu').classList.remove('on'); start(+b.dataset.i); });
+};
+$('play').onclick = () => { $('menu').classList.remove('on'); beep(660, .2); start(lvl); };
+start(lvl);
+</script>
+</body>
+</html>
