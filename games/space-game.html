@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Cosmic Leap</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#05020f;color:#fff;font-family:system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.ov{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:16px;background:#05020fc0}
+.ov.on{display:flex}
+h1{font-size:42px;letter-spacing:2px;text-shadow:0 0 18px #38e8ff,0 0 40px #a63bff}
+button{border:0;border-radius:40px;padding:17px 34px;font:900 22px system-ui;color:#fff;cursor:pointer;background:linear-gradient(135deg,#ff3d9a,#7a3cff);box-shadow:0 0 30px #a63bff}
+button:disabled{opacity:.45}
+#play{animation:p 1.4s ease-in-out infinite}
+@keyframes p{50%{transform:scale(1.07)}}
+#adBox{width:300px;height:250px;background:#111;display:flex;align-items:center;justify-content:center;color:#999}
+#adBox iframe{border:0;width:300px;height:250px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="ov on" id="menu"><h1>COSMIC<br>LEAP</h1><p>Tap chesi next planet ki egaru.<br>Center gunda velthe PERFECT combo!</p><button id="play">▶ COSMIC LEAP</button></div>
+<div class="ov" id="over"><h1 id="ot"></h1><p id="op"></p><button id="again">Play Again</button></div>
+<div class="ov" id="ad"><small>Sponsored</small><div id="adBox"></div><button id="adBtn" disabled></button></div>
+<script>
+// ===== ADSTERRA: mee 300x250 banner details ikkada pettandi =====
+const AD_KEY = 'MEE_KEY_IKKADA';
+const AD_SRC = 'MEE_INVOKE_JS_URL_IKKADA'; // https://.../invoke.js
+const AD_EVERY = 2; // enni game-overs ki oka ad (1 = prathi saari)
+
+const $ = id => document.getElementById(id), cv = $('c'), x = cv.getContext('2d');
+const W = 400, TAU = Math.PI * 2;
+let S = 1, H = 700, OX = 0, DPR = 1;
+let mode = 'menu', planets, p, cur, cam, voidY, score, combo, gems, deaths = 0, parts = [], rings = [], pops = [], shake = 0, T = 0, ac;
+let best = 0;
+try { best = +localStorage.getItem('cosmicBest') || 0; } catch(e) {}
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function sprite(size, draw) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size / 2); return c;
+}
+// Sprites okkasari matrame draw avthayi, anduke lag undadu
+const looks = [10, 190, 280, 35, 140, 320].map(h => sprite(200, (g, m) => {
+  let a = g.createRadialGradient(m, m, 40, m, m, 100);
+  a.addColorStop(0, `hsla(${h},100%,60%,.55)`); a.addColorStop(1, `hsla(${h},100%,50%,0)`);
+  g.fillStyle = a; g.fillRect(0, 0, 200, 200);
+  g.save(); g.beginPath(); g.arc(m, m, 52, 0, TAU); g.clip();
+  a = g.createRadialGradient(m - 22, m - 24, 4, m, m, 62);
+  a.addColorStop(0, `hsl(${h},100%,86%)`); a.addColorStop(.45, `hsl(${h},85%,52%)`); a.addColorStop(1, `hsl(${h + 40},80%,9%)`);
+  g.fillStyle = a; g.fillRect(0, 0, 200, 200);
+  for (let i = 0; i < 9; i++) {
+    g.fillStyle = `hsla(${h + rand(-40, 40)},90%,${rand(25, 75)}%,.28)`;
+    g.beginPath(); g.ellipse(m, rand(50, 150), 75, rand(2, 9), -.25, 0, TAU); g.fill();
+  }
+  g.restore();
+  g.strokeStyle = `hsla(${h},100%,80%,.6)`; g.lineWidth = 3;
+  g.beginPath(); g.ellipse(m, m, 82, 20, -.35, -.2, Math.PI + .2); g.stroke();
+}));
+const glow = sprite(64, (g, m) => {
+  const a = g.createRadialGradient(m, m, 0, m, m, m);
+  a.addColorStop(0, '#fff'); a.addColorStop(.25, '#6ff'); a.addColorStop(1, '#60f0');
+  g.fillStyle = a; g.fillRect(0, 0, 64, 64);
+});
+const stars = Array.from({length: 110}, () => ({x: rand(0, W), y: rand(0, 1000), z: rand(.1, .6)}));
+
+function beep(f, d = .15, type = 'sine') {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume();
+    const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
+    o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.5, t + d);
+    v.gain.setValueAtTime(.08, t); v.gain.exponentialRampToValueAtTime(.001, t + d);
+    o.connect(v); v.connect(ac.destination); o.start(); o.stop(t + d);
+  } catch(e) {}
+}
+
+function addPlanet() {
+  const last = planets[planets.length - 1], n = planets.length;
+  const px = last.x < W / 2 ? rand(220, 320) : rand(80, 180);
+  const y = last.y - rand(170, 230);
+  planets.push({
+    x: px, y, R: Math.max(42, 62 - n * .6), k: n % 6,
+    w: Math.min(4.6, 2.5 + n * .06),
+    gem: {x: (px + last.x) / 2, y: (y + last.y) / 2, got: false},
+    comet: n > 7 && n % 3 === 0 ? {y: (y + last.y) / 2 + 35, s: rand(1, 1.8), o: rand(0, TAU)} : null
+  });
+}
+
+function reset() {
+  planets = [{x: 200, y: 0, R: 62, w: 2.5, k: 1}];
+  for (let i = 0; i < 6; i++) addPlanet();
+  cur = 0; score = combo = gems = 0; parts = []; rings = []; pops = [];
+  p = {on: true, a: 0, d: 1, x: 262, y: 0, vx: 0, vy: 0, trail: []};
+  cam = -H * .7; voidY = 260;
+}
+
+function burst(px, py, n) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), s = rand(40, 260);
+    parts.push({x: px, y: py, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(.3, .9), r: rand(6, 18)});
+  }
+}
+const say = (text, px, py, col) => pops.push({text, x: px, y: py, col, life: 1});
+
+function tap() {
+  if (mode !== 'play' || !p.on) return;
+  p.on = false;
+  p.vx = -Math.sin(p.a) * p.d * 620; p.vy = Math.cos(p.a) * p.d * 620;
+  beep(300, .12, 'triangle'); burst(p.x, p.y, 10);
+}
+
+function land(i) {
+  const q = planets[i], rx = p.x - q.x, ry = p.y - q.y;
+  const miss = Math.abs(rx * p.vy - ry * p.vx) / 620;
+  p.on = true; p.a = Math.atan2(ry, rx); p.d = rx * p.vy - ry * p.vx >= 0 ? 1 : -1; cur = i;
+  combo = miss < q.R * .4 ? combo + 1 : 0;
+  score += 1 + combo;
+  say(combo ? `PERFECT x${combo}` : '+1', q.x, q.y - q.R - 20, combo ? '#ffd43b' : '#fff');
+  rings.push({x: q.x, y: q.y, r: q.R, life: 1});
+  burst(p.x, p.y, 14 + combo * 6); shake = Math.min(12, 3 + combo * 2);
+  beep(440 + Math.min(combo, 8) * 90, .2);
+  while (planets.length < cur + 6) addPlanet();
+}
+
+function die() {
+  if (mode !== 'play') return;
+  mode = 'dead'; deaths++; shake = 18; burst(p.x, p.y, 60); beep(160, .5, 'sawtooth');
+  const record = score > best;
+  if (record) { best = score; try { localStorage.setItem('cosmicBest', best); } catch(e) {} }
+  setTimeout(() => {
+    $('ot').textContent = record ? 'NEW BEST!' : 'GAME OVER';
+    $('op').textContent = `Score ${score} | Best ${best} | Gems ${gems}`;
+    $('over').classList.add('on');
+  }, 800);
+}
+
+function update(dt) {
+  if (mode !== 'play') return;
+  const q = planets[cur];
+  if (p.on) {
+    p.a += p.d * q.w * dt;
+    p.x = q.x + Math.cos(p.a) * q.R; p.y = q.y + Math.sin(p.a) * q.R;
+  } else {
+    for (let n = 0; n < 4 && !p.on; n++) {
+      p.x += p.vx * dt / 4; p.y += p.vy * dt / 4;
+      if (p.x < 8 || p.x > W - 8) { p.vx *= -1; p.x = Math.max(8, Math.min(W - 8, p.x)); beep(200, .06); }
+      for (let i = cur + 1; i <= cur + 2; i++)
+        if (Math.hypot(p.x - planets[i].x, p.y - planets[i].y) <= planets[i].R) { land(i); break; }
+    }
+    if (p.y > cam + H + 20 || p.y < cam - 250) die();
+  }
+  for (const s of planets.slice(cur, cur + 4)) {
+    if (s.gem && !s.gem.got && Math.hypot(p.x - s.gem.x, p.y - s.gem.y) < 24) {
+      s.gem.got = true; gems++; score += 2; say('+2', s.gem.x, s.gem.y, '#6ff'); burst(s.gem.x, s.gem.y, 12); beep(900, .1);
+    }
+    if (s.comet) {
+      s.comet.x = W / 2 + Math.sin(T * s.comet.s + s.comet.o) * 170;
+      if (Math.hypot(p.x - s.comet.x, p.y - s.comet.y) < 17) die();
+    }
+  }
+  cam += (planets[cur].y - H * .7 - cam) * Math.min(1, dt * 4);
+  voidY = Math.min(voidY - (14 + Math.min(70, score * 1.2)) * dt, cam + H + 90);
+  if (p.y > voidY) die();
+  p.trail.push([p.x, p.y]); if (p.trail.length > 22) p.trail.shift();
+}
+
+function dot(px, py, r) { x.drawImage(glow, px - r, py - r, r * 2, r * 2); }
+
+function draw(dt) {
+  x.setTransform(DPR, 0, 0, DPR, 0, 0);
+  x.fillStyle = '#05020f'; x.fillRect(0, 0, innerWidth, innerHeight);
+  x.setTransform(S * DPR, 0, 0, S * DPR, OX * DPR, 0);
+  x.fillStyle = '#fff';
+  for (const s of stars) { x.globalAlpha = s.z + .2; x.fillRect(s.x, ((s.y - cam * s.z) % 1000 + 1000) % 1000, s.z * 4, s.z * 4); }
+  x.globalAlpha = 1;
+  shake *= .88;
+  x.translate(rand(-shake, shake), rand(-shake, shake) - cam);
+
+  planets.slice(Math.max(0, cur - 2), cur + 5).forEach(q => {
+    const size = q.R * 2.1;
+    x.drawImage(looks[q.k], q.x - size / 2, q.y - size / 2, size, size);
+    x.strokeStyle = '#ffffff40'; x.lineWidth = 2; x.setLineDash([4, 9]); x.lineDashOffset = -T * 30;
+    x.beginPath(); x.arc(q.x, q.y, q.R, 0, TAU); x.stroke(); x.setLineDash([]);
+  });
+
+  x.globalCompositeOperation = 'lighter';
+  for (const s of planets.slice(cur, cur + 4)) {
+    if (s.gem && !s.gem.got) dot(s.gem.x, s.gem.y, 13 + Math.sin(T * 6) * 3);
+    const m = s.comet;
+    if (m && m.x) {
+      x.fillStyle = '#ff5a1f';
+      for (let i = 0; i < 4; i++) { x.globalAlpha = 1 - i * .22; x.beginPath(); x.arc(m.x - Math.cos(T * m.s + m.o) * i * 11, m.y, 12 - i * 2, 0, TAU); x.fill(); }
+      x.globalAlpha = 1;
+    }
+  }
+  if (mode !== 'dead') {
+    p.trail.forEach(([a, b], i) => { x.globalAlpha = i / 25; dot(a, b, 3 + i * .5); });
+    x.globalAlpha = 1; dot(p.x, p.y, 22);
+    if (p.on && score < 4) {
+      for (let i = 1; i < 8; i++) { x.globalAlpha = 1 - i / 8; dot(p.x - Math.sin(p.a) * p.d * i * 20, p.y + Math.cos(p.a) * p.d * i * 20, 6); }
+    }
+  }
+  parts = parts.filter(o => (o.life -= dt) > 0);
+  for (const o of parts) { o.x += o.vx * dt; o.y += o.vy * dt; x.globalAlpha = Math.min(1, o.life * 2); dot(o.x, o.y, o.r * o.life); }
+  rings = rings.filter(o => (o.life -= dt * 1.8) > 0);
+  for (const o of rings) { x.globalAlpha = o.life; x.strokeStyle = '#6ff'; x.lineWidth = 6 * o.life; x.beginPath(); x.arc(o.x, o.y, o.r + (1 - o.life) * 90, 0, TAU); x.stroke(); }
+  x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+
+  // Black hole flames (kinda nundi vasthayi)
+  const fire = x.createLinearGradient(0, voidY - 20, 0, voidY + 90);
+  fire.addColorStop(0, '#ff2d9500'); fire.addColorStop(.3, '#c01cff'); fire.addColorStop(1, '#12001f');
+  x.fillStyle = fire; x.beginPath(); x.moveTo(-40, cam + H + 100);
+  for (let a = -40; a <= W + 40; a += 20) x.lineTo(a, voidY + Math.sin(a * .05 + T * 5) * 12);
+  x.lineTo(W + 40, cam + H + 100); x.fill();
+
+  x.textAlign = 'center';
+  pops = pops.filter(o => (o.life -= dt) > 0);
+  for (const o of pops) { x.globalAlpha = o.life; x.fillStyle = o.col; x.font = '900 22px system-ui'; x.fillText(o.text, Math.max(70, Math.min(W - 70, o.x)), o.y - (1 - o.life) * 40); }
+  x.globalAlpha = 1;
+  if (mode !== 'menu') { x.fillStyle = '#fff'; x.font = '900 46px system-ui'; x.fillText(score, W / 2, cam + 70); }
+}
+
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 1.5);
+  cv.width = innerWidth * DPR; cv.height = innerHeight * DPR;
+  S = Math.min(innerWidth / W, innerHeight / 640);
+  H = innerHeight / S; OX = (innerWidth - W * S) / 2;
+}
+
+function play() { $('menu').classList.remove('on'); $('over').classList.remove('on'); reset(); mode = 'play'; beep(600); }
+
+function showAd(done) {
+  const box = $('adBox'), btn = $('adBtn');
+  box.textContent = 'Ad space';
+  if (!AD_KEY.startsWith('MEE_') && AD_SRC.startsWith('https://')) {
+    const f = document.createElement('iframe');
+    f.scrolling = 'no';
+    f.srcdoc = `<body style="margin:0"><script>atOptions={key:'${AD_KEY}',format:'iframe',height:250,width:300,params:{}}<\/script><script src="${AD_SRC}"><\/script></body>`;
+    box.textContent = ''; box.appendChild(f);
+  }
+  $('ad').classList.add('on');
+  let s = 5; btn.disabled = true; btn.textContent = 'Wait 5s';
+  const timer = setInterval(() => {
+    if (--s > 0) btn.textContent = `Wait ${s}s`;
+    else { clearInterval(timer); btn.disabled = false; btn.textContent = 'Continue ▶'; }
+  }, 1000);
+  btn.onclick = () => { $('ad').classList.remove('on'); box.innerHTML = ''; done(); };
+}
+
+$('play').onclick = play;
+$('again').onclick = () => {
+  $('over').classList.remove('on');
+  if (deaths % AD_EVERY === 0) showAd(play); else play();
+};
+cv.onpointerdown = tap;
+addEventListener('keydown', e => { if (e.code === 'Space') tap(); });
+addEventListener('resize', resize);
+
+let last = 0;
+function loop(now) {
+  const dt = Math.min(.033, (now - last) / 1000 || 0); last = now; T += dt;
+  update(dt); draw(dt);
+  requestAnimationFrame(loop);
+}
+resize(); reset(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
