@@ -12,5 +12,12 @@
     "description": "Action-packed survival and dodge game testing your reflexes and timing.",
     "file": "games/space-game.html",
     "icon": "🛸"
-  }
+  },
+  {
+    "title": "brick-legends",
+    "description": "Break every brick, catch power-ups and conquer 100 levels.",
+    "category": "action game",
+    "file": "games/brick-legends.html",
+    "icon": "🧱"
+  },
 ]
