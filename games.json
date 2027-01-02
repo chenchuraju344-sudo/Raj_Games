@@ -25,7 +25,7 @@
     "category": "action game",
     "description": "Classic Ludo against the computer or with up to 4 players.",
     "file": "games/royal-ludo.html",
-    "icon": "🧑‍🧑‍🧒‍🧒"
+    "icon": "🎲"
   },
   {
     "title": "narakam-archer",
@@ -33,5 +33,12 @@
     "description": "action survival game.",
     "file": "games/narakam-archer.html",
     "icon": "🏹"
+  },
+  {
+    "title": "royal-chess",
+    "category": "action game",
+    "description": "royal-chess game 1v1 play ai.",
+    "file": "games/royal-chess.html",
+    "icon": "🥇"
   }
 ]
