@@ -26,5 +26,12 @@
     "description": "Classic Ludo against the computer or with up to 4 players.",
     "file": "games/royal-ludo.html",
     "icon": "🧑‍🧑‍🧒‍🧒"
+  },
+  {
+    "title": "narakam-archer",
+    "category": "action game",
+    "description": "action survival game.",
+    "file": "games/narakam-archer.html",
+    "icon": "🏹"
   }
 ]
